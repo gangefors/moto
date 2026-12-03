@@ -84,7 +84,6 @@ fun RegionSection() {
     val policy by Regions.policy.collectAsState()
     val network by Regions.network.collectAsState()
     val mobileData by Regions.mobileData.collectAsState()
-    val ask by Regions.ask.collectAsState()
     var confirmRemove by remember { mutableStateOf<String?>(null) }
     val installed = active.installed
     // Switches and bins wait only while a region is downloading or installing.
@@ -101,24 +100,9 @@ fun RegionSection() {
     }
     LaunchedEffect(Unit) { if (download is DownloadState.Idle) Regions.check(context) }
 
-    // Notifications: asked for once, on the first download (Android 13+);
-    // downloads run whatever the answer. Looked at again on each return.
+    // Looked at again on each return (and when the ask is answered).
     var notificationsOn by remember { mutableStateOf(RegionNotices.allowed(context)) }
-    var asking by remember { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        asking = false
-        notificationsOn = RegionNotices.allowed(context)
-    }
-    LaunchedEffect(queue.active) {
-        if (queue.active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-            !Regions.notificationsAsked(context)
-        ) {
-            Regions.markNotificationsAsked(context)
-            asking = true
-            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
+    RegionDownloadPrompts(offers) { notificationsOn = RegionNotices.allowed(context) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -263,9 +247,36 @@ fun RegionSection() {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 16.dp),
     )
+}
 
-    // The mobile-data question waits for the offers (its size) and for the
-    // notification question.
+/**
+ * What a download asks of the rider, shared by the Map region page and the
+ * first steps: the notification permission, asked for once on the first
+ * download (Android 13+; downloads run whatever the answer), and the
+ * mobile-data question, which waits for the [offers] (its size) and for
+ * the notification question. [onNotificationsAnswered] runs once the
+ * notification question has an answer.
+ */
+@Composable
+internal fun RegionDownloadPrompts(offers: List<RegionOffer>?, onNotificationsAnswered: () -> Unit = {}) {
+    val context = LocalContext.current
+    val queue by Regions.queue.collectAsState()
+    val ask by Regions.ask.collectAsState()
+    var asking by remember { mutableStateOf(false) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        asking = false
+        onNotificationsAnswered()
+    }
+    LaunchedEffect(queue.active) {
+        if (queue.active && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !Regions.notificationsAsked(context)
+        ) {
+            Regions.markNotificationsAsked(context)
+            asking = true
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
     val question = ask
     val known = offers
     if (question != null && known != null && !asking) {
@@ -291,7 +302,7 @@ fun RegionSection() {
 
 /** "Download over mobile data": the whole row toggles. */
 @Composable
-private fun MobileDataRow(on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun MobileDataRow(on: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -370,7 +381,7 @@ private fun Supporting(text: String) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OfferRow(
+internal fun OfferRow(
     offer: RegionOffer,
     installed: List<InstalledRegion>,
     zone: ZoneId,
