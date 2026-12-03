@@ -509,3 +509,43 @@ figure.wide { width: 816px; }
 .sc-sheet .sgrp span:first-child { border-radius: 20px 0 0 20px; margin-left: 0; }
 .sc-sheet .sgrp span:last-child { border-radius: 0 20px 20px 0; }
 .sc-sheet .sgrp span.on { background: var(--sec-container); color: var(--on-sec-container); }
+
+/* First-run step pages */
+.fr { display:flex; flex-direction:column; }
+.fr .sbar { position:relative; flex:none; }
+.fr-body { flex:1; min-height:0; overflow:hidden; padding:16px 24px 0; position:relative; }
+.fr-body::after { content:""; position:absolute; left:0; right:0; bottom:0; height:24px; background:linear-gradient(transparent,var(--surface)); }
+.fr-step { font:500 calc(12px*var(--fs))/calc(16px*var(--fs)) Roboto,sans-serif; letter-spacing:.5px; color:var(--on-surface-variant); }
+.fr-icon { color:var(--primary); margin-top:24px; height:48px; }
+.fr-icon svg { width:48px; height:48px; }
+.fr-title { font:400 calc(24px*var(--fs))/calc(32px*var(--fs)) Roboto,sans-serif; margin:16px 0 0; }
+.fr-text { font:400 calc(16px*var(--fs))/calc(24px*var(--fs)) Roboto,sans-serif; letter-spacing:.5px; margin:12px 0 16px; }
+.fr-text:empty { display:none }
+.fr-btns { flex:none; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 8px; padding:12px 24px 36px; }
+.fr-tb,.fr-fb { min-height:40px; box-sizing:border-box; display:inline-flex; align-items:center; padding:0 12px; border-radius:20px; font:500 calc(14px*var(--fs))/calc(20px*var(--fs)) Roboto,sans-serif; letter-spacing:.1px; color:var(--primary); white-space:nowrap; }
+.fr-fb { padding:0 24px; background:var(--primary); color:var(--on-primary); }
+.fr-fb.outl { background:none; border:1px solid var(--outline); color:var(--primary); }
+.fr-msg { display:flex; gap:12px; align-items:flex-start; font:400 calc(16px*var(--fs))/calc(24px*var(--fs)) Roboto,sans-serif; letter-spacing:.5px; padding:4px 0 12px; }
+.fr-msg svg { flex:none; color:var(--primary); }
+.fr-msg.err svg { color:var(--err); }
+.fr-spin { display:flex; gap:12px; align-items:center; font:400 calc(16px*var(--fs))/calc(24px*var(--fs)) Roboto,sans-serif; padding:8px 0; }
+.fr-spin i { width:24px; height:24px; box-sizing:border-box; border-radius:50%; border:3px solid var(--sec-container); border-top-color:var(--primary); flex:none; }
+.fr-grp { font:500 calc(14px*var(--fs))/calc(20px*var(--fs)) Roboto,sans-serif; color:var(--primary); letter-spacing:.1px; padding:4px 0; }
+.fr-offer { padding:4px 0; }
+.fr-orow { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.fr-otxt { padding:4px 8px 4px 0; flex:1; min-width:0; }
+.fr-oname { font:400 calc(16px*var(--fs))/calc(24px*var(--fs)) Roboto,sans-serif; letter-spacing:.5px; }
+.fr-osub { font:400 calc(12px*var(--fs))/calc(16px*var(--fs)) Roboto,sans-serif; letter-spacing:.4px; color:var(--on-surface-variant); }
+.fr-ob { min-height:40px; box-sizing:border-box; display:inline-flex; align-items:center; padding:0 24px; border:1px solid var(--outline); border-radius:20px; font:500 calc(14px*var(--fs))/calc(20px*var(--fs)) Roboto,sans-serif; color:var(--primary); }
+.fr-lp { height:4px; border-radius:2px; background:var(--sec-container); margin:4px 0; }
+.fr-lp i { display:block; height:4px; border-radius:2px; background:var(--primary); }
+.fr-others { display:flex; align-items:center; justify-content:space-between; min-height:48px; font:500 calc(14px*var(--fs))/calc(20px*var(--fs)) Roboto,sans-serif; color:var(--primary); border-top:1px solid var(--outline-variant); margin-top:4px; }
+.fr-md { display:flex; align-items:center; padding:8px 0; border-top:1px solid var(--outline-variant); }
+.fr-lead { font:500 calc(14px*var(--fs))/calc(20px*var(--fs)) Roboto,sans-serif; letter-spacing:.1px; color:var(--on-surface-variant); margin:16px 0 8px; }
+.fr-tips { display:flex; flex-direction:column; gap:12px; }
+.fr-tip { display:flex; gap:12px; align-items:flex-start; font:400 calc(14px*var(--fs))/calc(20px*var(--fs)) Roboto,sans-serif; letter-spacing:.25px; }
+.fr-tip svg { flex:none; color:var(--primary); }
+.fr-help { flex:1; padding:8px 24px 0; overflow:hidden; }
+.fr-hbtn { position:relative; display:inline-block; margin:8px 0 8px; }
+.fr-h4 { font:400 22px/28px Roboto,sans-serif; color:var(--primary); margin:20px 0 4px; }
+.fr-hp { font:400 16px/24px Roboto,sans-serif; letter-spacing:.5px; margin:0 0 8px; }
