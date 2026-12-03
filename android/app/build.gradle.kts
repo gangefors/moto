@@ -26,6 +26,31 @@ val rustSources = files(
 )
 val abis = listOf("arm64-v8a", "x86_64")
 
+/** Trimmed output of a git command, or null if git is missing or fails. */
+fun git(vararg args: String): String? = runCatching {
+    val run = providers.exec {
+        commandLine(listOf("git") + args)
+        isIgnoreExitValue = true
+    }
+    if (run.result.get().exitValue == 0) run.standardOutput.asText.get().trim() else null
+}.getOrNull()
+
+// Versions come from git, in CI and locally alike (ADR-0021). The name is
+// `git describe` against the newest v* tag without its "v": "0.2.0" on the
+// tag, "0.2.0-3-g1a2b3c4" after it, "0.0.0-g1a2b3c4" with no tag in reach,
+// "-dirty" for local changes. Release builds count the commits behind
+// HEAD for their code, which only grows on an append-only main; a shallow
+// clone can't count them and gets 1 (it can't be signed, see
+// CheckReleaseSigning). Debug builds keep code 1, so debug-latest and
+// debug-branch install over each other in any order.
+val gitVersionName: String =
+    git("describe", "--tags", "--match", "v[0-9]*", "--dirty", "--abbrev=7")?.removePrefix("v")
+        ?: git("describe", "--always", "--dirty", "--abbrev=7")?.let { "0.0.0-g$it" }
+        ?: "0.0.0-unknown"
+val releaseVersionCode: Int =
+    if (git("rev-parse", "--is-shallow-repository") != "false") 1
+    else git("rev-list", "--count", "HEAD")?.toIntOrNull()?.takeIf { it > 0 } ?: 1
+
 android {
     namespace = "se.gangefors.moto"
     compileSdk {
@@ -38,8 +63,9 @@ android {
         applicationId = "se.gangefors.moto"
         minSdk = 26
         targetSdk = 37
+        // Release builds replace the code (see releaseVersionCode).
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = gitVersionName
         ndk { abiFilters += abis }
     }
 
@@ -283,11 +309,40 @@ fun modulesOf(root: ResolvedComponentResult): Set<String> {
     return modules
 }
 
+/** Prints the release variant's version, `versionName=…` and
+ * `versionCode=…`, for the release job to check against the tag. */
+abstract class ReleaseVersion : DefaultTask() {
+    @get:Input
+    abstract val versionName: Property<String>
+
+    @get:Input
+    abstract val versionCode: Property<Int>
+
+    @TaskAction
+    fun print() {
+        println("versionName=${versionName.get()}")
+        println("versionCode=${versionCode.get()}")
+    }
+}
+
+val releaseVersion = tasks.register<ReleaseVersion>("releaseVersion") {
+    group = "moto"
+    description = "Prints the release build's versionName and versionCode."
+}
+
 // The Rust targets cargo-ndk builds for `abis`.
 val rustTargetOfAbi = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86_64-linux-android")
 
 androidComponents {
     onVariants { variant ->
+        if (variant.buildType == "release") {
+            val output = variant.outputs.single()
+            output.versionCode.set(releaseVersionCode)
+            releaseVersion.configure {
+                versionName.set(output.versionName.map { it })
+                versionCode.set(output.versionCode.map { it })
+            }
+        }
         variant.sources.kotlin?.addGeneratedSourceDirectory(uniffiBindings, UniffiBindgen::outputDir)
         val licences = tasks.register<ThirdPartyLicenses>("${variant.name}ThirdPartyLicenses") {
             group = "moto"
