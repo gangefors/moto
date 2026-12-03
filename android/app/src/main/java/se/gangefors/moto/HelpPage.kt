@@ -19,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -73,7 +74,8 @@ fun HelpPage(onDismiss: () -> Unit, onFirstSteps: () -> Unit) {
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         ) {
             OutlinedButton(onClick = onFirstSteps, modifier = Modifier.padding(top = 16.dp)) {
-                OneLine(stringResource(R.string.help_first_steps))
+                // May wrap: at the largest font it will not fit one line.
+                Text(stringResource(R.string.help_first_steps), textAlign = TextAlign.Center)
             }
             for (topic in HELP_TOPICS) {
                 TopicHeading(

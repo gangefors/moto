@@ -98,6 +98,8 @@ internal fun MapScreenScope.openFirstRunFromHelp() {
 internal fun MapScreenScope.planFirstLoop() {
     with(state) {
         val here = quietRiderStart()
+        // The steps have covered how to start a loop: no map hint over this notice.
+        mapHintHandled = true
         finishFirstRun()
         if (firstLoopStart(hasLocation, here != null) == FirstLoopStart.FROM_RIDER && here != null) {
             startLoop(here)
@@ -279,9 +281,14 @@ private fun ColumnScope.LocationStep(hasLocation: Boolean, onLocationChanged: ()
         onDispose { lifecycle.removeObserver(observer) }
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        // Any answer moves on.
         onLocationChanged()
-        onNext()
+        val granted = hasLocationPermission(context)
+        val rationale = context.findActivity()?.let {
+            ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION)
+        } ?: false
+        // Any answer moves on, except an instant refusal (denied for good):
+        // the step stays and explains it.
+        if (granted || rationale) onNext() else resumes++
     }
     val ask = remember(hasLocation, asked, resumes) {
         val rationale = context.findActivity()?.let {
@@ -339,6 +346,27 @@ private fun ColumnScope.LocationStep(hasLocation: Boolean, onLocationChanged: ()
     }
 }
 
+/** One region's row, with the download state the Map region page shows. */
+@Composable
+private fun FirstRunOfferRow(offer: RegionOffer, download: DownloadState) {
+    val zone = remember { ZoneId.systemDefault() }
+    val active by Regions.active.collectAsState()
+    val queue by Regions.queue.collectAsState()
+    val installing by Regions.installing.collectAsState()
+    val running by Regions.running.collectAsState()
+    val policy by Regions.policy.collectAsState()
+    val network by Regions.network.collectAsState()
+    OfferRow(
+        offer,
+        active.installed,
+        zone,
+        phase = rowPhase(offer.id, queue, running, policy, network, installing),
+        download = download,
+        canAsk = mobileDataAsk(policy, network) != null,
+        busy = active.state is RegionState.Loading,
+    )
+}
+
 /** The countries the phone is set to, in order. */
 @Composable
 private fun phoneCountries(): List<String> {
@@ -352,13 +380,8 @@ private fun RegionOffer.area() = OfferArea(id, name, southWest.lat, southWest.lo
 @Composable
 private fun ColumnScope.RegionStep(hasLocation: Boolean, offers: List<RegionOffer>?, onNext: () -> Unit) {
     val context = LocalContext.current
-    val zone = remember { ZoneId.systemDefault() }
-    val active by Regions.active.collectAsState()
     val download by Regions.download.collectAsState()
     val queue by Regions.queue.collectAsState()
-    val installing by Regions.installing.collectAsState()
-    val running by Regions.running.collectAsState()
-    val policy by Regions.policy.collectAsState()
     val network by Regions.network.collectAsState()
     val mobileData by Regions.mobileData.collectAsState()
     val d = download
@@ -392,18 +415,7 @@ private fun ColumnScope.RegionStep(hasLocation: Boolean, offers: List<RegionOffe
     }
     var othersOpen by remember { mutableStateOf(false) }
 
-    @Composable
-    fun OfferLine(offer: RegionOffer) {
-        OfferRow(
-            offer,
-            active.installed,
-            zone,
-            phase = rowPhase(offer.id, queue, running, policy, network, installing),
-            download = d,
-            canAsk = mobileDataAsk(policy, network) != null,
-            busy = active.state is RegionState.Loading,
-        )
-    }
+    val OfferLine: @Composable (RegionOffer) -> Unit = { FirstRunOfferRow(it, d) }
 
     StepPage(
         step = FirstRunStep.REGION,
@@ -477,14 +489,13 @@ private fun ColumnScope.LoopStep(
     onPlan: () -> Unit,
 ) {
     val context = LocalContext.current
-    val zone = remember { ZoneId.systemDefault() }
-    val active by Regions.active.collectAsState()
     val download by Regions.download.collectAsState()
     val queue by Regions.queue.collectAsState()
     val installing by Regions.installing.collectAsState()
-    val running by Regions.running.collectAsState()
-    val policy by Regions.policy.collectAsState()
-    val network by Regions.network.collectAsState()
+    // After a restart nothing has looked the offers up: do it for the queued region's row.
+    LaunchedEffect(Unit) {
+        if (offers == null && queue.active && download is DownloadState.Idle) Regions.check(context)
+    }
     // Between the install and the opened network the region is loading.
     val state = firstLoopState(regionReady, queue.active || installing != null || regionLoading, queue.failed != null)
     StepPage(
@@ -525,15 +536,7 @@ private fun ColumnScope.LoopStep(
                     ?: (download as? DownloadState.Downloading)?.offer?.takeIf { it.id == id }
                     ?: (download as? DownloadState.Installing)?.offer?.takeIf { it.id == id }
                 if (offer != null) {
-                    OfferRow(
-                        offer,
-                        active.installed,
-                        zone,
-                        phase = rowPhase(offer.id, queue, running, policy, network, installing),
-                        download = download,
-                        canAsk = mobileDataAsk(policy, network) != null,
-                        busy = active.state is RegionState.Loading,
-                    )
+                    FirstRunOfferRow(offer, download)
                 }
                 Text(
                     stringResource(R.string.first_run_loop_downloading),
