@@ -68,6 +68,7 @@ run() { # name dir command...
     echo "FAIL    $name  (log: $log)"
     first_errors "$log" | sed 's/^/    /'
     failed=1
+    return 1
   fi
 }
 for c in "${checks[@]}"; do
@@ -87,10 +88,10 @@ for c in "${checks[@]}"; do
     deny)   run deny core cargo "+$RUST_VERSION" deny --locked check ;;
     android)
       if env_for android; then
-        # The same Gradle tasks and bundle check as CI's build job.
-        before=$failed
-        RUSTUP_TOOLCHAIN=$RUST_VERSION run android android ./gradlew --console=plain -q assembleDebug lintDebug testDebugUnitTest bundleRelease
-        if [ "$failed" = "$before" ]; then
+        # The same Gradle tasks and bundle check as CI's build job; the
+        # bundle is checked only when this Gradle run built it, never a
+        # stale one from an earlier run.
+        if RUSTUP_TOOLCHAIN=$RUST_VERSION run android android ./gradlew --console=plain -q assembleDebug lintDebug testDebugUnitTest bundleRelease; then
           run bundle . python3 .github/scripts/check_bundle.py android/app/build/outputs/bundle/release/app-release.aab --unsigned
         fi
       else
