@@ -27,7 +27,15 @@ import se.gangefors.moto.core.MapSurface
 @Composable
 internal fun MapScreenScope.MapDialogs() {
     with(state) {
-        if (showHelp) HelpPage(onDismiss = { showHelp = false })
+        if (showHelp) {
+            HelpPage(
+                onDismiss = { showHelp = false },
+                onFirstSteps = {
+                    showHelp = false
+                    openFirstRunFromHelp()
+                },
+            )
+        }
         if (showAbout) AboutDialog(onDismiss = { showAbout = false })
         // Backup and restore (ADR-0012): its dialogs, and after a restore the
         // favourites, rides and the count of tags waiting for review read
@@ -248,6 +256,8 @@ internal fun MapScreenScope.MapDialogs() {
                 },
             )
         }
+        // The first steps, over the data pages.
+        FirstRunHost()
         // A ride that followed a route when Android stopped the app: carry on
         // into it, or save it (ADR-0011).
         val interrupted by Recording.interrupted.collectAsState()

@@ -143,6 +143,13 @@ internal class MapScreenState(
     var pendingEdit by mutableStateOf<PendingEdit?>(null)
     // An end pin being dragged: which, and the point it would land on.
     var dragging by mutableStateOf<SectionMarker.End?>(null)
+    // The first steps (location, map region, first loop): the one shown, or
+    // null; nothing shows until the start decision is made. Opened from Help
+    // they store nothing. The map hint waits for them to close.
+    var firstRun by mutableStateOf<FirstRunStep?>(null)
+    var firstRunDecided by mutableStateOf(false)
+    var firstRunFromHelp by mutableStateOf(false)
+    var mapHintHandled = false
     // The menu, and the page it opened.
     var menuOpen by mutableStateOf(false)
     var showAbout by mutableStateOf(false)

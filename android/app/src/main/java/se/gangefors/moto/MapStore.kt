@@ -198,10 +198,17 @@ internal fun MapScreenScope.StoreAndRegionEffects() {
         // How to use the map, as a notice on the first few starts (after that
         // it is under About); no region: a notice that stays, with a way to
         // download one.
-        LaunchedEffect(region) {
+        // While the first steps are open (or not yet decided) they wait; the
+        // hint is taken once a start, not again when the steps close.
+        val stepsOpen = !firstRunDecided || firstRun != null
+        LaunchedEffect(region, stepsOpen) {
+            if (stepsOpen) return@LaunchedEffect
             when (val r = region) {
                 RegionState.Loading -> Unit
-                is RegionState.Ready -> if (RoutePrefs.takeMapHint(context)) notify(resources.getString(R.string.map_hint), long = true)
+                is RegionState.Ready -> if (!mapHintHandled) {
+                    mapHintHandled = true
+                    if (RoutePrefs.takeMapHint(context)) notify(resources.getString(R.string.map_hint), long = true)
+                }
                 RegionState.Missing -> noticeScope.launch {
                     notices.currentSnackbarData?.dismiss()
                     val result = notices.showSnackbar(

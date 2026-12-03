@@ -24,9 +24,8 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import se.gangefors.moto.core.LatLon
-import android.Manifest
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.LaunchedEffect
@@ -182,27 +181,35 @@ internal fun MapScreenScope.MapSetupEffects() {
             Regions.load(context.applicationContext)
             Regions.resume(context.applicationContext)
         }
-        // A region download notice was tapped: open the Map region page.
-        val regionPageRequested by Regions.pageRequests.collectAsState()
-        LaunchedEffect(regionPageRequested) {
-            if (regionPageRequested) {
-                dataPage = DataPage.REGION
-                Regions.pageOpened()
-            }
-        }
-
-        val permissionLauncher = rememberLauncherForActivityResult(
-            ActivityResultContracts.RequestMultiplePermissions(),
-        ) { granted -> hasLocation = granted.values.any { it } }
-
+        // The first steps: at the start, once, whether they show (a rider
+        // who already has a map region sees nothing and is stored as done).
+        // Nothing asks for location at start; step 1 does, after explaining.
         LaunchedEffect(Unit) {
-            if (!hasLocation) {
-                permissionLauncher.launch(
-                    arrayOf(
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION,
-                    ),
+            val start = withContext(Dispatchers.IO) {
+                firstRunAtStart(
+                    stored = FirstRunPrefs.stored(context),
+                    regionsOnPhone = Regions.installedRegionIds(context).isNotEmpty(),
+                    queueActive = Regions.queueActive(context),
+                    hasLocation = hasLocationPermission(context),
                 )
+            }
+            when (start) {
+                FirstRunStart.Nothing -> Unit
+                FirstRunStart.MarkDone -> FirstRunPrefs.store(context, FirstRunStored.DONE)
+                is FirstRunStart.Show -> {
+                    firstRunFromHelp = false
+                    firstRun = start.step
+                }
+            }
+            firstRunDecided = true
+        }
+        // A region download notice was tapped: open the Map region page, or,
+        // while the first steps are open, show their last step.
+        val regionPageRequested by Regions.pageRequests.collectAsState()
+        LaunchedEffect(regionPageRequested, firstRunDecided) {
+            if (regionPageRequested && firstRunDecided) {
+                if (firstRun != null) showFirstRunStep(FirstRunStep.LOOP) else dataPage = DataPage.REGION
+                Regions.pageOpened()
             }
         }
 

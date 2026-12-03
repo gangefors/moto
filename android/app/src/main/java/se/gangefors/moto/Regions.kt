@@ -632,6 +632,12 @@ object Regions {
         if (needsRun(q) && !hostPending(app)) schedule(app)
     }
 
+    /** Whether a download is queued (reads the queue first, if it hasn't been). */
+    fun queueActive(context: Context): Boolean {
+        init(context.applicationContext)
+        return _queue.value.active
+    }
+
     /** Whether the notification permission was asked for on a download (once). */
     fun notificationsAsked(context: Context): Boolean = prefs(context.applicationContext).bool(NOTIF_ASKED)
 

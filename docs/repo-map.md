@@ -15,6 +15,7 @@ relative to the repo root; Kotlin files are in
 | Map dialogs (about, route name, ...) | `app/MapDialogs.kt`, `AboutDialog.kt` |
 | Cards and sheets on the map | `app/MapCards.kt`, `RouteCard.kt`, `RoadInfoCard.kt`, `ShownRideCard.kt`, `PlanSheet.kt`, `SectionSheet.kt`, `RidesSheet.kt` |
 | Pages (full screen) | `app/SectionsPage.kt`, `RideSettings.kt`, `RideScreen.kt`, `HelpPage.kt`, `FullPage.kt` |
+| First steps (location, map region, first loop; shown once, again from Help) | `app/FirstRun.kt` (UI, host), `FirstRunLogic.kt` (pure), `FirstRunPrefs.kt` (stored step) |
 | Menu | `app/MenuDrawer.kt` |
 | Pure logic with Kotlin tests | `app/*Logic.kt`, tests in `android/app/src/test/java/se/gangefors/moto/` |
 | Strings (British English) | `android/app/src/main/res/values/strings.xml`; config (style URL) in `values/config.xml` |

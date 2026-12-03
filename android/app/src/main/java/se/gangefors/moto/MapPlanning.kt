@@ -134,6 +134,25 @@ internal fun MapScreenScope.riderStart(): LatLng? {
     }
 }
 
+/**
+ * Where the rider is, to plan from, without a word about it: the newest
+ * fix (of any age the plans accept) or the phone's last known position;
+ * null without one or without permission.
+ */
+internal fun MapScreenScope.quietRiderStart(): LatLng? {
+    with(state) {
+        val active = recording as? Recording.State.Active
+        val fix = when (val p = riderPosition(active?.lastFix, mapFix(map), System.currentTimeMillis())) {
+            is RiderPosition.Fresh -> p.fix
+            is RiderPosition.LastKnown -> p.fix
+            RiderPosition.None -> null
+        }
+        if (fix != null) return LatLng(fix.position.lat, fix.position.lon)
+        if (!hasLocation) return null
+        return lastKnownPosition(context)?.let { LatLng(it.latitude, it.longitude) }
+    }
+}
+
 /** Loops from [start], heading the default way: the standard set
  * (seed 0), or the set of [seed]. A new plan closes the info cards. */
 internal fun MapScreenScope.startLoop(start: LatLng, seed: UInt = 0u) {

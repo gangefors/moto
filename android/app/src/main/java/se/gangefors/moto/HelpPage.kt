@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
@@ -53,7 +54,7 @@ import kotlinx.coroutines.launch
  * settings.
  */
 @Composable
-fun HelpPage(onDismiss: () -> Unit) {
+fun HelpPage(onDismiss: () -> Unit, onFirstSteps: () -> Unit) {
     FullPage(stringResource(R.string.help_title), onBack = onDismiss) {
         val scroll = rememberScrollState()
         val scope = rememberCoroutineScope()
@@ -71,6 +72,9 @@ fun HelpPage(onDismiss: () -> Unit) {
                 .verticalScroll(scroll)
                 .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
         ) {
+            OutlinedButton(onClick = onFirstSteps, modifier = Modifier.padding(top = 16.dp)) {
+                OneLine(stringResource(R.string.help_first_steps))
+            }
             for (topic in HELP_TOPICS) {
                 TopicHeading(
                     titles.getValue(topic.id),
