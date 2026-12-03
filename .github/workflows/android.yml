@@ -29,11 +29,20 @@
 # - merge: once core and build pass on a Claude work branch (not waiting
 #   for the benchmark), fast-forwards main to it (.github/scripts/fast_forward.py) and starts
 #   main's CI, so no session waits to merge by hand.
+# - release: only for a pushed `vMAJOR.MINOR.PATCH` tag on a commit on
+#   main, once core, bench and build passed on it (ADR-0021). After the
+#   rider approves the `release-signing` environment, it builds the
+#   bundle signed with the Play upload key, from scratch (no caches) and
+#   with full history, checks the signer (not a debug key), the version
+#   against the tag and the 16 KB check, and keeps the AAB, the R8
+#   mapping and the native symbols as the artifact `moto-<version>` for
+#   the rider to upload to Play by hand. Setup and steps: docs/release.md.
+#   publish, merge and skane-region never run on a tag.
 #
 # Only the newest push is built: a newer push cancels core, bench and
-# build of the one before on the same branch (on main too). Publishing is never cancelled halfway,
-# as that could leave a half-made release; a waiting publish is replaced
-# by a newer one.
+# build of the one before on the same branch (on main too). Publishing and
+# the release are never cancelled halfway, as that could leave a half-made
+# release; a waiting publish is replaced by a newer one.
 #
 # Versions follow the versions policy in CLAUDE.md: newest release that is
 # at least a week old. Actions are pinned by commit SHA.
@@ -42,6 +51,9 @@ name: CI
 on:
   push:
     branches: ["**"]
+    # A release (job release). GitHub applies no path filter to tag pushes,
+    # so every v* tag builds, even on a commit that changed only docs.
+    tags: ["v*"]
     paths:
       - "android/**"
       - "core/**"
@@ -104,6 +116,7 @@ jobs:
           rustup default "$RUST_VERSION"
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # zizmor: ignore[cache-poisoning] (a tag run of this job publishes nothing; see .github/zizmor.yml)
         with:
           workspaces: core
 
@@ -140,6 +153,7 @@ jobs:
         run: echo "key=region-m0-$(date -u +%G-W%V)-$SOURCES_HASH" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        # zizmor: ignore[cache-poisoning] (a tag run of this job publishes nothing; see .github/zizmor.yml)
         id: region-cache
         with:
           path: ${{ runner.temp }}/moto-region
@@ -195,6 +209,7 @@ jobs:
         run: echo "key=region-border-v2-$(date -u +%G-W%V)-$SOURCES_HASH" >> "$GITHUB_OUTPUT"
 
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        # zizmor: ignore[cache-poisoning] (a tag run of this job publishes nothing; see .github/zizmor.yml)
         id: border-cache
         with:
           path: ${{ runner.temp }}/moto-border
@@ -251,6 +266,7 @@ jobs:
           rustup default "$RUST_VERSION"
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # zizmor: ignore[cache-poisoning] (a tag run of this job publishes nothing; see .github/zizmor.yml)
         with:
           workspaces: core
 
@@ -350,6 +366,7 @@ jobs:
           rustup default "$RUST_VERSION"
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        # zizmor: ignore[cache-poisoning] (a tag run of this job publishes nothing; see .github/zizmor.yml)
         with:
           workspaces: core
 
@@ -357,6 +374,7 @@ jobs:
         run: cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
 
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        # zizmor: ignore[cache-poisoning] (a tag run of this job publishes nothing; see .github/zizmor.yml)
 
       # A stable debug key lets each new APK install over the previous one.
       # Without the secret, AGP generates a fresh key on every run.
@@ -568,3 +586,199 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Skåne region (for Claude's sessions)" \
             --notes "$notes"
+
+  # The signed bundle for Play (ADR-0021; the rider's setup and steps are
+  # in docs/release.md). Only for a v* tag, after core, bench and build
+  # passed on the same commit, and only once the rider approves the
+  # release-signing environment, which alone holds the upload key and
+  # admits only v* tags. Nothing is restored from a cache, so nothing a
+  # branch run wrote can reach the signed build. The secrets are in the
+  # env of only the steps that use them; no step traces its commands.
+  release:
+    name: Release bundle
+    needs: [core, bench, build]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: release-signing
+    permissions:
+      contents: read
+    # Never cancelled once started.
+    concurrency:
+      group: android-release-${{ github.ref }}
+      cancel-in-progress: false
+    defaults:
+      run:
+        shell: bash # -e and pipefail
+    steps:
+      # Full history and every branch and tag: the version code counts the
+      # commits, the version name is git describe, and main is checked.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check the tag
+        run: |
+          pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [ "$GITHUB_REF" != "refs/tags/$GITHUB_REF_NAME" ] || ! [[ "$GITHUB_REF_NAME" =~ $pattern ]]; then
+            echo "::error::A release needs a tag of the form vMAJOR.MINOR.PATCH, such as v0.1.0."
+            exit 1
+          fi
+          head=$(git rev-parse HEAD)
+          tagged=$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")
+          if [ "$head" != "$tagged" ]; then
+            echo "::error::The checkout ($head) is not the tagged commit ($tagged); the tag moved during the run."
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$head" origin/main; then
+            echo "::error::The tagged commit $head is not on main; tag a commit on origin/main."
+            exit 1
+          fi
+          echo "Tag $GITHUB_REF_NAME on $head, which is on main."
+
+      - name: Check the signing secrets
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          missing=""
+          [ -n "$UPLOAD_KEYSTORE_BASE64" ] || missing="$missing UPLOAD_KEYSTORE_BASE64"
+          [ -n "$UPLOAD_KEYSTORE_PASSWORD" ] || missing="$missing UPLOAD_KEYSTORE_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Secrets missing or empty in the release-signing environment:$missing (docs/release.md)"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" $ANDROID_PACKAGES > /dev/null
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal \
+            --target aarch64-linux-android --target x86_64-linux-android
+          rustup default "$RUST_VERSION"
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-disabled: true
+
+      # Owner-only, outside the checkout, passed to Gradle by path. Reading
+      # its certificate proves the file and password are right and gives the
+      # upload key's public fingerprint for the signer check.
+      - name: Write the upload keystore
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          umask 077
+          dir="$RUNNER_TEMP/upload-key"
+          mkdir -p "$dir"
+          ks="$dir/upload.p12"
+          if ! printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$ks"; then
+            echo "::error::UPLOAD_KEYSTORE_BASE64 is not valid base64."
+            exit 1
+          fi
+          if ! list=$(keytool -list -v -keystore "$ks" -storetype PKCS12 -alias upload \
+            -storepass:env UPLOAD_KEYSTORE_PASSWORD 2>&1); then
+            echo "::error::Cannot read the upload keystore: a wrong UPLOAD_KEYSTORE_PASSWORD, no alias upload, or not a PKCS12 file."
+            exit 1
+          fi
+          fp=$(sed -n 's/^\s*SHA256: //p' <<< "$list" | head -1)
+          if [ -z "$fp" ]; then
+            echo "::error::The upload keystore has no certificate under the alias upload."
+            exit 1
+          fi
+          echo "MOTO_UPLOAD_KEYSTORE=$ks" >> "$GITHUB_ENV"
+          echo "UPLOAD_CERT_SHA256=$fp" >> "$GITHUB_ENV"
+
+      # No daemon, so no Gradle process keeps the password once it is done.
+      - name: Build the signed bundle
+        working-directory: android
+        env:
+          MOTO_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+        run: ./gradlew --no-daemon --no-build-cache bundleRelease
+
+      - name: Delete the upload keystore
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/upload-key"
+
+      - name: Check the signer
+        run: |
+          aab=android/app/build/outputs/bundle/release/app-release.aab
+          if ! jarsigner -verify "$aab" | grep -qx 'jar verified\.'; then
+            echo "::error::The bundle is not signed, or its signature does not verify."
+            exit 1
+          fi
+          certs=$(keytool -printcert -jarfile "$aab")
+          signers=$(grep -c '^Signer #' <<< "$certs" || true)
+          owner=$(sed -n 's/^Owner: //p' <<< "$certs" | head -1)
+          signer=$(sed -n 's/^\s*SHA256: //p' <<< "$certs" | head -1)
+          if [ "$signers" != 1 ]; then
+            echo "::error::The bundle has $signers signers; it must have exactly one, the upload key."
+            exit 1
+          fi
+          if grep -qi 'CN=Android Debug' <<< "$owner"; then
+            echo "::error::The bundle is signed with a debug certificate ($owner)."
+            exit 1
+          fi
+          if [ -z "$signer" ] || [ "$signer" != "$UPLOAD_CERT_SHA256" ]; then
+            echo "::error::The bundle's signer ($signer) is not the upload key ($UPLOAD_CERT_SHA256)."
+            exit 1
+          fi
+          {
+            echo "### Release $GITHUB_REF_NAME"
+            echo
+            echo "Upload certificate SHA-256 (compare with Play Console, App integrity):"
+            echo
+            echo "\`$signer\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the version
+        id: version
+        working-directory: android
+        run: |
+          out=$(./gradlew --no-daemon --no-build-cache -q :app:releaseVersion)
+          name=$(sed -n 's/^versionName=//p' <<< "$out")
+          code=$(sed -n 's/^versionCode=//p' <<< "$out")
+          want_name=${GITHUB_REF_NAME#v}
+          want_code=$(git rev-list --count HEAD)
+          if [ "$name" != "$want_name" ] || [ "$code" != "$want_code" ]; then
+            echo "::error::Version $name ($code), expected $want_name ($want_code) from the tag and the commit count."
+            exit 1
+          fi
+          echo "Version $name ($code)." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+      # 16 KB pages for every native library.
+      - name: Check the bundle
+        run: python3 .github/scripts/check_bundle.py android/app/build/outputs/bundle/release/app-release.aab
+
+      - name: Collect the release files
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          build=android/app/build/outputs
+          cp "$build/bundle/release/app-release.aab" "$out/moto-$NAME-$CODE.aab"
+          cp "$build/mapping/release/mapping.txt" "$out/mapping.txt"
+          cp "$build/native-debug-symbols/release/native-debug-symbols.zip" "$out/native-debug-symbols.zip"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: moto-${{ steps.version.outputs.name }}
+          path: ${{ runner.temp }}/release/
+          retention-days: 90
+          if-no-files-found: error

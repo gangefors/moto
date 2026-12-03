@@ -2,6 +2,14 @@
 # Copyright (C) 2026 Stefan Gangefors
 #
 # zizmor configuration: findings accepted on purpose, each with its reason.
+#
+# cache-poisoning in android.yml is accepted per step, with an inline
+# `zizmor: ignore[cache-poisoning]` comment, not here: the v* tag trigger
+# makes zizmor treat the whole workflow as a publishing one, so it flags
+# the caches of core, bench and build. On a tag those jobs only gate the
+# release and publish nothing; the release job, which builds and keeps the
+# signed bundle, restores no cache (ADR-0021). Ignoring per step keeps the
+# release job audited, so a cache added to it later still fails.
 rules:
   secrets-outside-env:
     ignore:
