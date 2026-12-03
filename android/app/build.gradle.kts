@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Stefan Gangefors
 
+import java.io.ByteArrayOutputStream
 import java.io.FileOutputStream
 import javax.inject.Inject
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
@@ -51,6 +52,11 @@ val releaseVersionCode: Int =
     if (git("rev-parse", "--is-shallow-repository") != "false") 1
     else git("rev-list", "--count", "HEAD")?.toIntOrNull()?.takeIf { it > 0 } ?: 1
 
+// Release signing (ADR-0021): the upload keystore's path and password,
+// from the environment only. An empty variable counts as not set.
+val uploadKeystore: String? = providers.environmentVariable("MOTO_UPLOAD_KEYSTORE").orNull?.takeIf { it.isNotEmpty() }
+val uploadPassword: String? = providers.environmentVariable("MOTO_UPLOAD_KEYSTORE_PASSWORD").orNull?.takeIf { it.isNotEmpty() }
+
 android {
     namespace = "se.gangefors.moto"
     compileSdk {
@@ -74,6 +80,17 @@ android {
             // CI passes a stable debug key so each APK installs over the last.
             providers.environmentVariable("MOTO_DEBUG_KEYSTORE").orNull?.let { storeFile = file(it) }
         }
+        // The Play upload key (ADR-0021): only when both variables are set.
+        // PKCS12 uses one password for the store and the key.
+        if (uploadKeystore != null && uploadPassword != null) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = uploadPassword
+                keyAlias = "upload"
+                keyPassword = uploadPassword
+                storeType = "PKCS12"
+            }
+        }
     }
 
     buildTypes {
@@ -90,7 +107,19 @@ android {
             resValue("string", "debug_commit", commit)
         }
         release {
-            isMinifyEnabled = false
+            // R8 (full mode, AGP's default) and resource shrinking; the
+            // keep rules for JNA and the UniFFI bindings are in
+            // proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Play symbolises native crashes from the Rust library's
+            // symbol table (its debug info is already stripped).
+            ndk { debugSymbolLevel = "SYMBOL_TABLE" }
+            // The upload key, or nothing (an unsigned bundle, which Play
+            // refuses): never the debug key. CheckReleaseSigning fails a
+            // half-set-up signing and warns about an unsigned build.
+            signingConfig = signingConfigs.findByName("upload")
         }
     }
 
@@ -329,6 +358,87 @@ val releaseVersion = tasks.register<ReleaseVersion>("releaseVersion") {
     group = "moto"
     description = "Prints the release build's versionName and versionCode."
 }
+
+/**
+ * Runs before every release build (ADR-0021). Signing needs both
+ * MOTO_UPLOAD_KEYSTORE and MOTO_UPLOAD_KEYSTORE_PASSWORD: with exactly one
+ * the build fails naming the other; with neither it warns that the
+ * release is unsigned. A signed release also needs a git clone with full
+ * history (its versionCode counts commits) and a clean working tree (it
+ * is exactly the tagged commit). Only whether each variable is set is an
+ * input, never the password.
+ */
+abstract class CheckReleaseSigning @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:Input
+    abstract val keystoreSet: Property<Boolean>
+
+    @get:Input
+    abstract val passwordSet: Property<Boolean>
+
+    @get:Internal
+    abstract val repoDir: DirectoryProperty
+
+    private fun gitOutput(vararg args: String): String? = runCatching {
+        val out = ByteArrayOutputStream()
+        val result = exec.exec {
+            workingDir = repoDir.get().asFile
+            commandLine(listOf("git") + args)
+            standardOutput = out
+            errorOutput = ByteArrayOutputStream()
+            isIgnoreExitValue = true
+        }
+        if (result.exitValue == 0) out.toString(Charsets.UTF_8).trim() else null
+    }.getOrNull()
+
+    @TaskAction
+    fun check() {
+        val keystore = keystoreSet.get()
+        val password = passwordSet.get()
+        if (keystore != password) {
+            val (set, missing) = if (keystore) "MOTO_UPLOAD_KEYSTORE" to "MOTO_UPLOAD_KEYSTORE_PASSWORD"
+            else "MOTO_UPLOAD_KEYSTORE_PASSWORD" to "MOTO_UPLOAD_KEYSTORE"
+            throw GradleException(
+                "Release signing is half set up: $set is set but $missing is not. " +
+                    "Set both to sign the release with the upload key, or neither for an unsigned build.",
+            )
+        }
+        if (!keystore) {
+            logger.warn(
+                "warning: the release is unsigned (MOTO_UPLOAD_KEYSTORE and MOTO_UPLOAD_KEYSTORE_PASSWORD " +
+                    "are not set); Play refuses an unsigned bundle.",
+            )
+            return
+        }
+        if (gitOutput("rev-parse", "--is-inside-work-tree") != "true") {
+            throw GradleException("A signed release must be built from a git clone, but git is missing or this is not one.")
+        }
+        if (gitOutput("rev-parse", "--is-shallow-repository") != "false") {
+            throw GradleException(
+                "A signed release needs the full git history (its versionCode counts commits), " +
+                    "but this is a shallow clone: run git fetch --unshallow.",
+            )
+        }
+        val status = gitOutput("status", "--porcelain")
+            ?: throw GradleException("A signed release needs a clean working tree, but git status failed.")
+        if (status.isNotEmpty()) {
+            val files = status.lines().take(10).joinToString("\n")
+            throw GradleException("A signed release needs a clean working tree; commit or stash these first:\n$files")
+        }
+    }
+}
+
+val checkReleaseSigning = tasks.register<CheckReleaseSigning>("checkReleaseSigning") {
+    group = "moto"
+    description = "Checks the release signing set-up and, when signing, the git tree."
+    keystoreSet.set(uploadKeystore != null)
+    passwordSet.set(uploadPassword != null)
+    repoDir.set(rootProject.layout.projectDirectory)
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseSigning) }
+// The bundle carries the native symbols for Play; AGP writes them as
+// outputs/native-debug-symbols/release/native-debug-symbols.zip only for
+// an APK, so the bundle asks for it too, for the release job to keep.
+tasks.matching { it.name == "bundleRelease" }.configureEach { dependsOn("mergeReleaseNativeDebugMetadata") }
 
 // The Rust targets cargo-ndk builds for `abis`.
 val rustTargetOfAbi = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86_64-linux-android")
