@@ -52,6 +52,10 @@ android {
 
     buildTypes {
         debug {
+            // Its own application id, so a debug build installs beside the
+            // Play build (signed with another key) instead of over it; the
+            // launcher label is "moto debug" (src/debug/res).
+            applicationIdSuffix = ".debug"
             // The debug tools (src/debug) report which commit the APK was built from.
             val commit = runCatching {
                 providers.exec { commandLine("git", "rev-parse", "--short=7", "HEAD") }
