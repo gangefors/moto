@@ -24,3 +24,4 @@ Each ADR uses the same template: Context, Decision, Options Considered (one `Dim
 | [0018](0018-surface-corrections.md) | Surface corrections — the rider's own road surface for stretches, applied at query time | Accepted | 2026-10-21 |
 | [0019](0019-leaner-change-workflow.md) | Leaner change workflow — checks as a script, review takes QA, risk routed per slice | Accepted | 2026-10-22 |
 | [0020](0020-one-favourite-sheet.md) | One favourite sheet — a new favourite and a saved one offer the same choices | Accepted | 2026-10-25 |
+| [0021](0021-release-builds-for-play.md) | Release builds for Play — a version tag on main, an upload key in a protected environment, versions from git | Accepted | 2026-12-03 |
