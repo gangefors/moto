@@ -624,10 +624,11 @@ jobs:
             echo "::error::A release needs a tag of the form vMAJOR.MINOR.PATCH, such as v0.1.0."
             exit 1
           fi
+          # The commit signed here must be the one the core, benchmark and
+          # app jobs tested (GITHUB_SHA), not one a moved tag points at now.
           head=$(git rev-parse HEAD)
-          tagged=$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")
-          if [ "$head" != "$tagged" ]; then
-            echo "::error::The checkout ($head) is not the tagged commit ($tagged); the tag moved during the run."
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::The checkout ($head) is not the commit the run was triggered for ($GITHUB_SHA)."
             exit 1
           fi
           if ! git merge-base --is-ancestor "$head" origin/main; then
