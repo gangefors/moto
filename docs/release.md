@@ -78,7 +78,7 @@ download the `moto-0.1.0` artifact from the run page. It holds the AAB
 `native-debug-symbols.zip`, kept for 90 days; the run's summary shows the
 upload certificate's SHA-256.
 
-The job fails, and signs nothing, unless the tag has the form `v0.1.0`, its
+The job fails, and keeps nothing, unless the tag has the form `v0.1.0`, its
 commit is on `main`, both secrets are set, core, benchmark and app jobs
 passed, the bundle is signed by the upload key (never a debug key), the
 version is the tag's and the version code is the commit count.
@@ -87,5 +87,5 @@ A signed build on your own machine, from a clean, full clone, in
 `android/`:
 
 ```bash
-read -rs MOTO_UPLOAD_KEYSTORE_PASSWORD; export MOTO_UPLOAD_KEYSTORE_PASSWORD; MOTO_UPLOAD_KEYSTORE=~/moto-keys/moto-upload.p12 ./gradlew bundleRelease
+( read -rsp 'Upload key password: ' MOTO_UPLOAD_KEYSTORE_PASSWORD; echo; export MOTO_UPLOAD_KEYSTORE_PASSWORD; MOTO_UPLOAD_KEYSTORE=~/moto-keys/moto-upload.p12 ./gradlew --no-daemon bundleRelease )
 ```
