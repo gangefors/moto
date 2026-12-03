@@ -237,4 +237,4 @@ No hard deadline; hobby pace, phased by milestones. Nice-to-align: usable for re
 4. **M3 — Round trips:** R7. First "just go for a ride" loops.
 5. **M4 — Polish / P1s** based on real-ride feedback: fixes from phone tests and rides, then P1s and items noted while building (gravel on the route, "adv" mode, arrive-by routes, region download, all of Sweden, About/Licenses screen).
 
-**Dependencies:** OSM data licensing (ODbL attribution), OpenFreeMap availability (swappable tile source), Android background location permissions (Play policy only matters if later published).
+**Dependencies:** OSM data licensing (ODbL attribution), OpenFreeMap availability (swappable tile source), Android background location permissions (Play policy applies to the internal testing uploads of ADR-0021 and to any later publishing).

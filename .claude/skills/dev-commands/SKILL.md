@@ -67,7 +67,9 @@ cargo ndk -t arm64-v8a -t x86_64 -o ../android/app/src/main/jniLibs build --rele
 # cargo-ndk and generates the UniFFI bindings into app/build/generated/; the
 # licence notices (.github/scripts/third_party.py) go into the assets.
 cd ../android
-./gradlew assembleDebug lintDebug testDebugUnitTest compileReleaseKotlin
+./gradlew assembleDebug lintDebug testDebugUnitTest bundleRelease
+# then the unsigned release bundle check (as CI and verify.sh)
+python3 ../.github/scripts/check_bundle.py app/build/outputs/bundle/release/app-release.aab --unsigned
 ```
 
 ## Guard rules

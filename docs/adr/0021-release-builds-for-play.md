@@ -87,9 +87,9 @@ Putting the release job behind the normal CI jobs costs one extra CI run per rel
 
 ## Action Items
 
-1. Release build type: R8, resource shrinking, `proguard-rules.pro`, symbol-table native symbols, the environment-driven signing config with its three cases, git-derived versions.
-2. `android.yml` build job: build the unsigned release bundle, check it carries no signature, check 16 KB alignment; `verify.sh` runs the same Gradle tasks.
-3. A 16 KB alignment check script under `.github/scripts/` with unit tests.
-4. `android.yml`: tag trigger and the `release` job (tag and ancestry checks, no caches, keystore handling, signer check, artifacts).
-5. Ignore keystore files in git; document the one-time key setup and cutting a release in `docs/release.md`; link it from the repo map and the `ci-and-merge` skill.
-6. The rider: create the upload key and the `release-signing` environment with its two secrets.
+- [x] Release build type: R8, resource shrinking, `proguard-rules.pro`, symbol-table native symbols, the environment-driven signing config with its three cases, git-derived versions. Done in 3da6ffc, 80d4231, f5a992a.
+- [x] `android.yml` build job: build the unsigned release bundle, check it carries no signature, check 16 KB alignment; `verify.sh` runs the same Gradle tasks. Done in 121dacc, 85e34b2.
+- [x] A 16 KB alignment check script under `.github/scripts/` with unit tests. Done in 824189c, 7612023.
+- [x] `android.yml`: tag trigger and the `release` job (tag and ancestry checks, no caches, keystore handling, signer check, artifacts). Done in 7442d9e, fba1147.
+- [x] Ignore keystore files in git; document the one-time key setup and cutting a release in `docs/release.md`; link it from the repo map and the `ci-and-merge` skill. Done in 2d35bf2, 4a362fb.
+- [ ] The rider: create the upload key and the `release-signing` environment with its two secrets.
