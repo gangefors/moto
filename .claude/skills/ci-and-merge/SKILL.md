@@ -69,6 +69,16 @@ Merge by hand (fast-forward, then push `main`) only where the jobs can't:
   green on the branch's newest commit if code changed too, then merge by
   hand.
 
+## Releases for Play
+
+A `vMAJOR.MINOR.PATCH` tag on a commit on `main` (only the rider makes
+one) runs `android.yml` again on that commit; after core, bench and build
+pass and the rider approves the `release-signing` environment, the
+`release` job builds the bundle signed with the upload key and keeps it
+as the artifact `moto-<version>`. publish, merge and skane-region skip
+tags. Setup, cutting a release and a local signed build:
+[`docs/release.md`](../../../docs/release.md).
+
 ## When CI is red
 
 Use the `ci` agent to find the failing job and step and summarise the log;

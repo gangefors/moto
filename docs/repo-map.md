@@ -39,6 +39,7 @@ relative to the repo root; Kotlin files are in
 |---|---|
 | Workflows | `.github/workflows/` (`android.yml` pins `RUST_VERSION`; `regions.yml`, `merge-docs.yml`, ...) |
 | CI helper scripts and their tests | `.github/scripts/` (`golden_compare.py`, `bench_compare.py`, `fast_forward.py`, `test_*.py`) |
+| Release builds for Play (upload key setup, cutting a release) | [`docs/release.md`](release.md); the `release` job in `android.yml` |
 | Local checks and stamp | `.claude/scripts/verify.sh`; toolchains: `setup-env.sh`; branch facts before a report: `ship-status.sh` |
 | Git hooks | `.githooks/` |
 
