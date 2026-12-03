@@ -4,7 +4,7 @@
 # Unit tests of the CI scripts in .github/scripts, for every push and pull
 # request that changes them. They need neither Rust nor the Android SDK,
 # so a script change doesn't build the app (CI, android.yml, runs for
-# third_party.py too, as the app build runs it).
+# third_party.py and check_bundle.py too, as the app build runs them).
 #
 # Actions are pinned by commit SHA.
 name: Scripts

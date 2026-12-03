@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Stefan Gangefors
 #
 # CI for every push that changes code (android/, core/ or the licence
-# notice script the app build runs), to main and to the workspaces'
+# notice and bundle check scripts the build runs), to main and to the workspaces'
 # branches, and every such pull request (see "Testing and performance" in
 # CLAUDE.md). The CI scripts' own tests are in scripts.yml. A branch is
 # merged into main once this is green on its newest commit.
@@ -14,6 +14,11 @@
 #   runs beside build, so the phone's APK doesn't wait for it.
 # - build: the Android app (Rust core via cargo-ndk, then Gradle), lint
 #   and unit tests. No APK carries a region; the rider downloads one.
+#   It also builds the unsigned release bundle (bundleRelease: R8 and
+#   resource shrinking) and checks with .github/scripts/check_bundle.py
+#   that it carries no signature and that its native libraries support
+#   16 KB pages (ADR-0021). .claude/scripts/verify.sh runs the same
+#   Gradle tasks and check.
 # - skane-region: main's Skåne region becomes the `skane-region` release
 #   when it was built again, for Claude's sessions to download instead of
 #   building it from the 900 MB extract (the dev-commands skill).
@@ -42,6 +47,8 @@ on:
       - "core/**"
       # The app build runs it for the licence notices.
       - ".github/scripts/third_party.py"
+      # The build job checks the release bundle with it.
+      - ".github/scripts/check_bundle.py"
       # Only code: a change to this workflow alone waits for the next code
       # change, or workflow_dispatch. The other CI scripts are tested in
       # scripts.yml. Documentation alone never needs a build.
@@ -52,6 +59,8 @@ on:
       - "core/**"
       # The app build runs it for the licence notices.
       - ".github/scripts/third_party.py"
+      # The build job checks the release bundle with it.
+      - ".github/scripts/check_bundle.py"
       # Only code: a change to this workflow alone waits for the next code
       # change, or workflow_dispatch. The other CI scripts are tested in
       # scripts.yml. Documentation alone never needs a build.
@@ -371,9 +380,17 @@ jobs:
 
       - name: Build, lint and test
         working-directory: android
-        # compileReleaseKotlin: the release build's do-nothing debug tools
-        # (src/release) must keep matching the real ones (src/debug).
-        run: ./gradlew assembleDebug lintDebug testDebugUnitTest compileReleaseKotlin
+        # bundleRelease: the unsigned release bundle, built on every push
+        # so R8, resource shrinking and the release's do-nothing debug
+        # tools (src/release, which must keep matching src/debug) are
+        # proven long before a tag (ADR-0021). The checkout is shallow, so
+        # it gets versionCode 1, and it can't be signed.
+        run: ./gradlew assembleDebug lintDebug testDebugUnitTest bundleRelease
+
+      # No signature at all (least of all the debug key) and every native
+      # library ready for 16 KB memory pages.
+      - name: Check the release bundle
+        run: python3 .github/scripts/check_bundle.py android/app/build/outputs/bundle/release/app-release.aab --unsigned
 
       - name: Check APK signer
         run: |

@@ -87,7 +87,12 @@ for c in "${checks[@]}"; do
     deny)   run deny core cargo "+$RUST_VERSION" deny --locked check ;;
     android)
       if env_for android; then
-        RUSTUP_TOOLCHAIN=$RUST_VERSION run android android ./gradlew --console=plain -q assembleDebug lintDebug testDebugUnitTest compileReleaseKotlin
+        # The same Gradle tasks and bundle check as CI's build job.
+        before=$failed
+        RUSTUP_TOOLCHAIN=$RUST_VERSION run android android ./gradlew --console=plain -q assembleDebug lintDebug testDebugUnitTest bundleRelease
+        if [ "$failed" = "$before" ]; then
+          run bundle . python3 .github/scripts/check_bundle.py android/app/build/outputs/bundle/release/app-release.aab --unsigned
+        fi
       else
         echo "NOT RUN android  (setup failed: $logs/setup-android.log)"; tail -5 "$logs/setup-android.log" | sed 's/^/    /'; notrun=1
       fi ;;
