@@ -187,6 +187,29 @@ class CheckBundle(unittest.TestCase):
                 self.assertNotIn("Traceback", r.stderr + r.stdout)
                 self.assertEqual(len((r.stdout + r.stderr).strip().splitlines()), 1, r.stdout + r.stderr)
 
+    def test_names_are_printed_escaped_on_one_line(self):
+        # A hostile entry name must not break the one-line output or start
+        # a GitHub workflow command on a line of its own.
+        names = {
+            "lib/a\n::error::forged/libx.so": SMALL,
+            "lib/a/liby\r \x1b[31m\\.so": SMALL,
+            "META-INF/A\n::warning::x.RSA": b"sig",
+        }
+        path = self.bundle(names, "hostile.aab")
+        code, out = self.run_check(path, "--unsigned")
+        self.assertEqual(code, 1)
+        lines = out.strip().splitlines()
+        self.assertEqual(len(lines), 3, out)
+        for line in lines:
+            self.assertTrue(line.startswith("check_bundle: "), line)
+        self.assertIn("lib/a\\n::error::forged/libx.so", out)
+        self.assertIn("liby\\r\\u2028\\x1b[31m\\\\.so", out)
+        self.assertNotIn("\x1b", out)
+
+    def test_shown_keeps_ordinary_names(self):
+        self.assertEqual(cb.shown("base/lib/arm64-v8a/libmoto ffi.so"), "base/lib/arm64-v8a/libmoto ffi.so")
+        self.assertEqual(cb.shown("lib/å/libä.so"), "lib/å/libä.so")
+
     def test_usage_errors_exit_2(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(cb.main([]), 2)

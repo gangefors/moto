@@ -19,6 +19,7 @@ problem. Exit 0: all good; 1: a problem; 2: usage.
 
 import struct
 import sys
+import unicodedata
 import zipfile
 
 MIN_ALIGN = 16384
@@ -34,6 +35,22 @@ USAGE = "usage: check_bundle.py <aab|apk> [--unsigned]"
 
 class BadElf(Exception):
     """A library that isn't a well-formed ELF file."""
+
+
+def shown(text):
+    """`text` safe to print on one line: control and other invisible
+    characters (a newline, which could start a workflow command, among
+    them) and backslashes are escaped; anything else is kept as is."""
+    out = []
+    for ch in text:
+        if ch == "\\":
+            out.append("\\\\")
+        elif unicodedata.category(ch)[0] in ("C", "Z") and ch != " ":
+            # The same \x, \u and \U escapes as Python's repr.
+            out.append(ascii(ch)[1:-1])
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 def is_native_library(name):
@@ -106,22 +123,23 @@ def check(path, unsigned):
     with zipfile.ZipFile(path) as z:
         for info in z.infolist():
             name = info.filename
+            label = shown(name)
             if unsigned and is_signature_file(name):
-                problems.append(f"{name}: signature file in a bundle that must be unsigned")
+                problems.append(f"{label}: signature file in a bundle that must be unsigned")
             if info.is_dir() or not is_native_library(name):
                 continue
             libraries += 1
             try:
                 aligns = load_alignments(z, info)
             except BadElf as err:
-                problems.append(f"{name}: {err}")
+                problems.append(f"{label}: {err}")
                 continue
             except Exception as err:  # noqa: BLE001 - any zip error is one line
-                problems.append(f"{name}: unreadable ({type(err).__name__})")
+                problems.append(f"{label}: unreadable ({type(err).__name__})")
                 continue
             small = min(aligns)
             if small < MIN_ALIGN:
-                problems.append(f"{name}: PT_LOAD segment aligned to {small} bytes, below {MIN_ALIGN}")
+                problems.append(f"{label}: PT_LOAD segment aligned to {small} bytes, below {MIN_ALIGN}")
     return problems, libraries
 
 
@@ -135,15 +153,15 @@ def main(argv):
     try:
         problems, libraries = check(path, unsigned)
     except Exception as err:  # noqa: BLE001 - untrusted input: one line, no traceback
-        reason = str(err).splitlines()[0] if str(err) else type(err).__name__
-        print(f"check_bundle: {path}: cannot read ({reason})", file=sys.stderr)
+        reason = shown(str(err)) if str(err) else type(err).__name__
+        print(f"check_bundle: {shown(path)}: cannot read ({reason})", file=sys.stderr)
         return 1
     for p in problems:
         print(f"check_bundle: {p}", file=sys.stderr)
     if problems:
         return 1
     signed = ", no signature" if unsigned else ""
-    print(f"check_bundle: {path}: {libraries} native libraries 16 KB aligned{signed}")
+    print(f"check_bundle: {shown(path)}: {libraries} native libraries 16 KB aligned{signed}")
     return 0
 
 
