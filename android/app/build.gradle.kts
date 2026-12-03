@@ -434,11 +434,11 @@ val checkReleaseSigning = tasks.register<CheckReleaseSigning>("checkReleaseSigni
     passwordSet.set(uploadPassword != null)
     repoDir.set(rootProject.layout.projectDirectory)
 }
-tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseSigning) }
+tasks.named { it == "preReleaseBuild" }.configureEach { dependsOn(checkReleaseSigning) }
 // The bundle carries the native symbols for Play; AGP writes them as
 // outputs/native-debug-symbols/release/native-debug-symbols.zip only for
 // an APK, so the bundle asks for it too, for the release job to keep.
-tasks.matching { it.name == "bundleRelease" }.configureEach { dependsOn("mergeReleaseNativeDebugMetadata") }
+tasks.named { it == "bundleRelease" }.configureEach { dependsOn("mergeReleaseNativeDebugMetadata") }
 
 // The Rust targets cargo-ndk builds for `abis`.
 val rustTargetOfAbi = mapOf("arm64-v8a" to "aarch64-linux-android", "x86_64" to "x86_64-linux-android")
