@@ -657,7 +657,8 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
+          # yes is cut off when sdkmanager stops reading; pipefail must not count that.
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" $ANDROID_PACKAGES > /dev/null
 
       - name: Install Rust
@@ -694,7 +695,7 @@ jobs:
             echo "::error::Cannot read the upload keystore: a wrong UPLOAD_KEYSTORE_PASSWORD, no alias upload, or not a PKCS12 file."
             exit 1
           fi
-          fp=$(sed -n 's/^\s*SHA256: //p' <<< "$list" | head -1)
+          fp=$(sed -n 's/^\s*SHA256: //p;T;q' <<< "$list")
           if [ -z "$fp" ]; then
             echo "::error::The upload keystore has no certificate under the alias upload."
             exit 1
@@ -716,14 +717,15 @@ jobs:
       - name: Check the signer
         run: |
           aab=android/app/build/outputs/bundle/release/app-release.aab
-          if ! jarsigner -verify "$aab" | grep -qx 'jar verified\.'; then
+          # Read all output first: grep -q would cut jarsigner off under pipefail.
+          if ! verify_out=$(jarsigner -verify "$aab") || ! grep -qx 'jar verified\.' <<< "$verify_out"; then
             echo "::error::The bundle is not signed, or its signature does not verify."
             exit 1
           fi
           certs=$(keytool -printcert -jarfile "$aab")
           signers=$(grep -c '^Signer #' <<< "$certs" || true)
-          owner=$(sed -n 's/^Owner: //p' <<< "$certs" | head -1)
-          signer=$(sed -n 's/^\s*SHA256: //p' <<< "$certs" | head -1)
+          owner=$(sed -n 's/^Owner: //p;T;q' <<< "$certs")
+          signer=$(sed -n 's/^\s*SHA256: //p;T;q' <<< "$certs")
           if [ "$signers" != 1 ]; then
             echo "::error::The bundle has $signers signers; it must have exactly one, the upload key."
             exit 1
