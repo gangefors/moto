@@ -29,15 +29,15 @@ keytool -list -v -keystore moto-upload.p12 -alias upload | grep SHA256
 
 ### 2. The environment
 
-Make the environment (tags `v*` only, your approval needed). In a clone
-of the repository:
+Make the environment (tags `v*` only, your approval needed); the commands
+below work from any folder:
 
 ```bash
 uid=$(gh api user --jq .id)
-gh api -X PUT 'repos/{owner}/{repo}/environments/release-signing' --input - <<EOF
+gh api -X PUT repos/gangefors/moto/environments/release-signing --input - <<EOF
 {"reviewers":[{"type":"User","id":$uid}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
 EOF
-gh api -X POST 'repos/{owner}/{repo}/environments/release-signing/deployment-branch-policies' -f name='v*' -f type=tag
+gh api -X POST repos/gangefors/moto/environments/release-signing/deployment-branch-policies -f name='v*' -f type=tag
 ```
 
 Or on GitHub: Settings → Environments → New environment
@@ -50,8 +50,8 @@ Add the two secrets. gh reads them from the pipe or a hidden prompt, so
 nothing lands in shell history or on disk:
 
 ```bash
-base64 < ~/moto-keys/moto-upload.p12 | tr -d '\n' | gh secret set UPLOAD_KEYSTORE_BASE64 --env release-signing
-gh secret set UPLOAD_KEYSTORE_PASSWORD --env release-signing
+base64 < ~/moto-keys/moto-upload.p12 | tr -d '\n' | gh secret set UPLOAD_KEYSTORE_BASE64 --repo gangefors/moto --env release-signing
+gh secret set UPLOAD_KEYSTORE_PASSWORD --repo gangefors/moto --env release-signing
 ```
 
 The base64 must be one line (the `tr`), so GitHub can mask it in logs.
